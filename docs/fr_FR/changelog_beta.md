@@ -1,4 +1,4 @@
-# Changelog plugin template - beta
+# Changelog Zendure - beta
 
 # 19/01/2022
 
