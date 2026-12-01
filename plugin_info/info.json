@@ -1,0 +1,35 @@
+{
+    "id": "zendure",
+    "name": "Zendure",
+    "pluginVersion": "0.2.1",
+    "description": {
+        "fr_FR": "Lecture locale des batteries Zendure SolarFlow compatibles zenSDK"
+    },
+    "licence": "AGPL",
+    "author": "Shun",
+    "require": "4.4",
+    "os": {
+        "min": 12,
+        "max": 12
+    },
+    "category": "energy",
+    "hasDependency": false,
+    "hasOwnDeamon": false,
+    "maxDependancyInstallTime": 0,
+    "changelog_beta": "",
+    "changelog": "",
+    "documentation_beta": "",
+    "documentation": "",
+    "language": [
+        "fr_FR"
+    ],
+    "compatibility": [
+        "smart",
+        "luna",
+        "atlas",
+        "rpi",
+        "docker",
+        "diy",
+        "mobile"
+    ]
+}

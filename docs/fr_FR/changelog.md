@@ -1,0 +1,21 @@
+# Changelog Zendure
+
+# 0.2.1
+
+- Widget : une seule infobulle par valeur
+
+# 0.2.0
+
+- Compteurs d'énergie (kWh) calculés, énergie disponible, temps restant et rendement estimés
+- Limite batterie, bypass, chauffage, réseau, niveau de défaut, écart de cellules
+
+# 0.1.1
+
+- Recherche : appareils annoncés en _http._tcp
+
+# 0.1
+
+- Lecture locale des SolarFlow compatibles zenSDK (lecture seule)
+- Pilotage manuel, désactivé par défaut
+- Widget, noms des batteries, suivi de la calibration (date estimée)
+- Recherche des appareils sur le réseau

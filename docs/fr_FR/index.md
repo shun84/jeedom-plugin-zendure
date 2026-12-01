@@ -1,0 +1,28 @@
+# Zendure
+
+Lecture locale (sans cloud ni compte) des appareils Zendure compatibles zenSDK : SolarFlow 800, 800 Plus, 800 Pro, 1600 AC+, 2400 AC, 2400 AC+, 2400 Pro. Le Hyper 2000 ne l'est pas.
+
+1. Réserver l'adresse IP de l'appareil dans la box.
+2. Créer un équipement, saisir l'adresse, cliquer sur **Tester**, puis sauvegarder.
+3. Les commandes sont créées à la première lecture, puis actualisées chaque minute.
+
+**Puissance batterie** est positive en charge et négative en décharge.
+
+Si l'appareil est injoignable, son API locale est peut-être désactivée : dans l'app Zendure, ajouter puis quitter le HEMS.
+
+## Pilotage (désactivé par défaut)
+
+Cocher **Autoriser le pilotage** sur l'équipement, puis sauvegarder : les actions sont créées, masquées, à la lecture suivante. Mettre d'abord en pause tout autre système qui pilote la batterie.
+
+- Limites de sortie et de charge, mode AC, seuils haut et bas, arrêt.
+- Valeurs bornées par ce que l'appareil annonce ; numéro de série vérifié avant chaque ordre.
+- Chaque ordre est relu ; il échoue s'il n'est pas confirmé, et n'est jamais renvoyé automatiquement.
+- Changer l'adresse IP coupe le pilotage.
+
+## Rechercher
+
+Le bouton **Rechercher** interroge le réseau (mDNS, une vingtaine de secondes au plus) et liste les appareils trouvés. Rien n'est ajouté sans clic sur **Ajouter**, et le pilotage reste désactivé. Si rien n'est trouvé (Docker, Wi-Fi, VLAN), ajouter l'appareil avec son adresse IP.
+
+## Énergies et estimations
+
+L'appareil ne fournit pas de compteurs : les kWh sont calculés à partir des puissances lues chaque minute, depuis l'installation. Une coupure de plus de 5 minutes n'est pas comptée. Le temps restant ignore les pertes ; le rendement apparaît après 5 kWh chargés et 5 kWh déchargés.
