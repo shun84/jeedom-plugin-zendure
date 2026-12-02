@@ -27,4 +27,8 @@ function zendure_update() {
 
 // Fonction exécutée automatiquement après la suppression du plugin
 function zendure_remove() {
+  // Rend à MQTT Manager les topics réclamés
+  if (class_exists('mqtt2') && method_exists('mqtt2', 'removePluginTopicByPlugin')) {
+    mqtt2::removePluginTopicByPlugin('zendure');
+  }
 }

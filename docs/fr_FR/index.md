@@ -26,3 +26,7 @@ Le bouton **Rechercher** interroge le réseau (mDNS, une vingtaine de secondes a
 ## Énergies et estimations
 
 L'appareil ne fournit pas de compteurs : les kWh sont calculés à partir des puissances lues chaque minute, depuis l'installation. Une coupure de plus de 5 minutes n'est pas comptée. Le temps restant ignore les pertes ; le rendement apparaît après 5 kWh chargés et 5 kWh déchargés.
+
+## Appareils MQTT (Hyper 2000, Ace 1500...)
+
+Ces appareils n'ont pas d'API locale : ils publient sur un broker MQTT. Si l'appareil est connecté au broker de **MQTT Manager**, cliquer sur **Rechercher** active l'écoute de leurs topics (ceux qui commencent par « / »), puis relancer la recherche une minute plus tard. Lecture seule : aucun ordre n'est envoyé.

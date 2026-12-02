@@ -34,6 +34,7 @@ try {
   }
 
   if (init('action') == 'search') {
+    $listening = zendure::listenMqtt();
     $list = array();
     foreach (zendureDiscovery::search() as $device) {
       $existing = zendure::findExisting($device['sn'], $device['ip']);
@@ -44,7 +45,14 @@ try {
         'moved' => is_object($existing) && $existing->getConfiguration('host') != $device['ip']
       );
     }
-    ajax::success($list);
+    foreach (zendure::mqttCandidates() as $device) {
+      $list[] = array('ip' => 'MQTT', 'token' => $device['token'], 'name' => $device['name'], 'existing' => '', 'moved' => false);
+    }
+    ajax::success(array('devices' => $list, 'mqtt' => $listening));
+  }
+
+  if (init('action') == 'addMqttDevice') {
+    ajax::success(zendure::addMqttDevice(init('token'))->getId());
   }
 
   if (init('action') == 'addDevice') {

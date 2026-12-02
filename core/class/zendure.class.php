@@ -80,6 +80,10 @@ class zendure extends eqLogic {
 
   public static function cron() {
     foreach (eqLogic::byType('zendure', true) as $eqLogic) {
+      if ($eqLogic->isMqtt()) {
+        $eqLogic->checkMqttSilence();
+        continue;
+      }
       if ($eqLogic->getConfiguration('host') == '') {
         continue;
       }
@@ -185,6 +189,11 @@ class zendure extends eqLogic {
   /*     * *********************Méthodes d'instance************************* */
 
   public function preSave() {
+    if ($this->isMqtt()) {
+      // Lecture seule : l'Hyper est piloté ailleurs (Zendure Manager)
+      $this->setConfiguration('control', 0);
+      $this->setConfiguration('host', '');
+    }
     $host = trim((string) $this->getConfiguration('host'));
     $host = $host == '' ? '' : zendureApi::checkHost($host);
     $this->setConfiguration('host', $host);
@@ -266,9 +275,183 @@ class zendure extends eqLogic {
     $this->applyReport($this->readReport());
   }
 
+  /*     * ******************************MQTT******************************* */
+
+  // Appareils sans API locale, lus via MQTT Manager ; clé produit => modèle
+  public static $_mqttModels = array('gDa3tb' => 'Hyper 2000', 'ja72U0ha' => 'Hyper 2000', '8bM93H' => 'Ace 1500', 'A8yh63' => 'Hub 2000', '73bkTV' => 'Hub 1200', 'yWF7hV' => 'AIO 2400');
+  const MQTT_ROOT = '';
+  const MQTT_APPLY = 15;
+  const MQTT_SILENCE = 600;
+
+  public function isMqtt() {
+    return $this->getConfiguration('transport') == 'mqtt';
+  }
+
+  public static function mqttAvailable() {
+    return class_exists('mqtt2') && method_exists('mqtt2', 'addPluginTopic');
+  }
+
+  /**
+   * Demande à MQTT Manager les topics commençant par « / » (racine vide), ceux des appareils Zendure.
+   * Retourne 'on', 'new', 'busy' (racine déjà prise par un autre plugin) ou 'none' (MQTT Manager absent).
+   */
+  public static function listenMqtt() {
+    if (!self::mqttAvailable()) {
+      return 'none';
+    }
+    $owner = mqtt2::getPluginForTopic(self::MQTT_ROOT);
+    if ($owner == 'zendure') {
+      return 'on';
+    }
+    if ($owner != 'mqtt2') {
+      return 'busy';
+    }
+    mqtt2::addPluginTopic('zendure', self::MQTT_ROOT);
+    return 'new';
+  }
+
+  public static function validId($_id) {
+    return is_string($_id) && preg_match('/^[A-Za-z0-9]{4,40}$/D', $_id) === 1;
+  }
+
+  /** Appelé par MQTT Manager : [racine => [clé produit => [appareil => [sous-topics...]]]]. */
+  public static function handleMqttMessage($_message) {
+    if (!isset($_message[self::MQTT_ROOT]) || !is_array($_message[self::MQTT_ROOT])) {
+      return;
+    }
+    foreach ($_message[self::MQTT_ROOT] as $productKey => $devices) {
+      if (!self::validId($productKey) || !is_array($devices)) {
+        continue;
+      }
+      foreach ($devices as $deviceId => $topics) {
+        if (!self::validId($deviceId) || !isset($topics['properties']['report']) || !is_array($topics['properties']['report'])) {
+          continue;
+        }
+        try {
+          self::mqttReport($productKey, $deviceId, $topics['properties']['report']);
+        } catch (Throwable $e) {
+          log::add('zendure', 'debug', 'MQTT ' . $productKey . ' : ' . $e->getMessage());
+        }
+      }
+    }
+  }
+
+  /** Fusionne un rapport (souvent partiel) et l'applique à l'équipement, au plus toutes les MQTT_APPLY secondes. */
+  public static function mqttReport($_productKey, $_deviceId, $_report, $_now = null) {
+    $now = $_now === null ? time() : $_now;
+    $key = 'zendure::mqtt::' . $_productKey . '::' . $_deviceId;
+    $state = cache::byKey($key)->getValue(null);
+    if (!is_array($state)) {
+      $state = array('properties' => array(), 'packs' => array(), 'product' => '', 'seen' => 0, 'applied' => 0);
+    }
+    if (isset($_report['properties']) && is_array($_report['properties'])) {
+      foreach ($_report['properties'] as $name => $value) {
+        if (is_string($name) && strlen($name) <= 40 && (is_numeric($value) || is_string($value))) {
+          $state['properties'][$name] = $value;
+        }
+      }
+    }
+    if (isset($_report['packData']) && is_array($_report['packData'])) {
+      foreach ($_report['packData'] as $pack) {
+        if (is_array($pack) && isset($pack['sn']) && is_string($pack['sn']) && preg_match('/^[A-Za-z0-9_-]{4,40}$/D', $pack['sn'])) {
+          $state['packs'][$pack['sn']] = array_merge(isset($state['packs'][$pack['sn']]) ? $state['packs'][$pack['sn']] : array(), $pack);
+        }
+      }
+    }
+    if (isset($_report['product']) && is_string($_report['product'])) {
+      $state['product'] = $_report['product'];
+    }
+    $state['seen'] = $now;
+    $eqLogic = self::byMqttId($_productKey, $_deviceId);
+    $apply = is_object($eqLogic) && $eqLogic->getIsEnable() == 1 && ($now - $state['applied'] >= self::MQTT_APPLY || $now < $state['applied']);
+    if ($apply) {
+      $state['applied'] = $now;
+    }
+    cache::set($key, $state);
+    // Appareils vus, proposés par « Rechercher »
+    $seen = cache::byKey('zendure::mqtt::seen')->getValue(array());
+    $seen = is_array($seen) ? $seen : array();
+    $seen[$_productKey . '/' . $_deviceId] = $now;
+    cache::set('zendure::mqtt::seen', array_slice($seen, -20, null, true));
+    if ($apply) {
+      $eqLogic->applyMqtt($state);
+    }
+  }
+
+  public static function byMqttId($_productKey, $_deviceId) {
+    foreach (eqLogic::byType('zendure') as $eqLogic) {
+      if ($eqLogic->isMqtt() && $eqLogic->getConfiguration('productKey') == $_productKey && $eqLogic->getConfiguration('deviceId') == $_deviceId) {
+        return $eqLogic;
+      }
+    }
+    return null;
+  }
+
+  private function applyMqtt($_state) {
+    $this->applyReport(array(
+      'sn' => $this->getConfiguration('deviceId'),
+      'product' => $_state['product'],
+      'properties' => $_state['properties'],
+      // Pas de liste tant qu'aucune batterie n'a été annoncée : la présence n'est pas jugée
+      'packData' => count($_state['packs']) > 0 ? array_values($_state['packs']) : null
+    ));
+  }
+
+  /** Plus de message depuis MQTT_SILENCE : hors ligne (une seule fois). */
+  public function checkMqttSilence() {
+    $state = cache::byKey('zendure::mqtt::' . $this->getConfiguration('productKey') . '::' . $this->getConfiguration('deviceId'))->getValue(null);
+    $seen = is_array($state) && isset($state['seen']) ? $state['seen'] : 0;
+    if (time() - $seen > self::MQTT_SILENCE) {
+      $this->setOffline(__('aucun message MQTT depuis plus de 10 minutes', __FILE__));
+    }
+  }
+
+  /** Appareils MQTT vus récemment et pas encore ajoutés : [jeton, nom]. */
+  public static function mqttCandidates() {
+    $list = array();
+    $seen = cache::byKey('zendure::mqtt::seen')->getValue(array());
+    foreach (is_array($seen) ? $seen : array() as $id => $time) {
+      list($productKey, $deviceId) = explode('/', $id);
+      if (time() - $time > 3600 || is_object(self::byMqttId($productKey, $deviceId))) {
+        continue;
+      }
+      $list[] = array('token' => substr(sha1($id), 0, 16), 'name' => (isset(self::$_mqttModels[$productKey]) ? self::$_mqttModels[$productKey] : 'Zendure ' . $productKey) . ' ' . substr($deviceId, -4));
+    }
+    return $list;
+  }
+
+  /** Crée l'équipement d'un appareil MQTT désigné par son jeton ; lecture seule. */
+  public static function addMqttDevice($_token) {
+    $seen = cache::byKey('zendure::mqtt::seen')->getValue(array());
+    foreach (is_array($seen) ? $seen : array() as $id => $time) {
+      if (!is_string($_token) || !hash_equals(substr(sha1($id), 0, 16), $_token)) {
+        continue;
+      }
+      list($productKey, $deviceId) = explode('/', $id);
+      if (is_object(self::byMqttId($productKey, $deviceId))) {
+        throw new Exception(__('Cet appareil existe déjà', __FILE__));
+      }
+      $eqLogic = new zendure();
+      $eqLogic->setName((isset(self::$_mqttModels[$productKey]) ? self::$_mqttModels[$productKey] : 'Zendure') . ' ' . substr($deviceId, -4));
+      $eqLogic->setEqType_name('zendure');
+      $eqLogic->setIsEnable(1);
+      $eqLogic->setIsVisible(1);
+      $eqLogic->setCategory('energy', 1);
+      $eqLogic->setConfiguration('transport', 'mqtt');
+      $eqLogic->setConfiguration('productKey', $productKey);
+      $eqLogic->setConfiguration('deviceId', $deviceId);
+      $eqLogic->setConfiguration('product', isset(self::$_mqttModels[$productKey]) ? self::$_mqttModels[$productKey] : '');
+      $eqLogic->save();
+      return $eqLogic;
+    }
+    throw new Exception(__('Appareil introuvable : relancez la recherche', __FILE__));
+  }
+
   private function applyReport($data) {
     $sn = isset($data['sn']) && is_string($data['sn']) ? $data['sn'] : '';
-    $this->saveIdentity($sn, isset($data['product']) && is_string($data['product']) ? $data['product'] : '');
+    if (!$this->isMqtt()) {
+      $this->saveIdentity($sn, isset($data['product']) && is_string($data['product']) ? $data['product'] : '');
+    }
 
     $properties = self::normalizeSoc($data['properties']);
     foreach (self::$_properties as $key => $definition) {
@@ -582,6 +765,9 @@ class zendure extends eqLogic {
 
   /** Exécute une action de pilotage (clé de $_actions). */
   public function order($_action, $_value = null) {
+    if ($this->isMqtt()) {
+      throw new Exception(__('Pilotage non disponible pour cet appareil (MQTT, lecture seule)', __FILE__));
+    }
     if (!isset(self::$_actions[$_action])) {
       throw new Exception(__('Action inconnue', __FILE__));
     }
@@ -911,6 +1097,9 @@ class zendure extends eqLogic {
 class zendureCmd extends cmd {
   public function execute($_options = array()) {
     if ($this->getLogicalId() == 'refresh') {
+      if ($this->getEqLogic()->isMqtt()) {
+        return;
+      }
       $this->getEqLogic()->refreshData();
       return;
     }

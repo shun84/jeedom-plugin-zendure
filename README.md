@@ -4,7 +4,7 @@
 
 Plugin [Jeedom](https://www.jeedom.com) pour les batteries solaires Zendure SolarFlow compatibles [zenSDK](https://github.com/Zendure/zenSDK). Il communique directement avec les appareils sur le réseau local : ni compte, ni cloud.
 
-**Version 0.2.1** · Jeedom 4.4 ou supérieur · Debian 12 · sans dépendance ni démon
+**Version 0.3.0** · Jeedom 4.4 ou supérieur · Debian 12 · sans dépendance ni démon
 
 > Projet communautaire, sans lien avec Zendure ou Jeedom. Piloter une batterie se fait sous votre responsabilité.
 
@@ -20,7 +20,8 @@ Capture réalisée avec le widget du plugin et des données de démonstration.
 |---|---|
 | SolarFlow 800, SolarFlow 800 Pro | Testés |
 | SolarFlow 800 Plus, 1600 AC+, 2400 AC, 2400 AC+, 2400 Pro | Dans la liste zenSDK, non testés |
-| Hyper 2000, Hub 1200, Hub 2000, Ace 1500 | Non compatibles (pas d'API locale) |
+| Hyper 2000 | Lecture seule, via MQTT Manager (connexion au broker testée, lecture à confirmer) |
+| Hub 1200, Hub 2000, Ace 1500, AIO 2400 | Lecture seule via MQTT Manager, non testés |
 
 ## Fonctions
 

@@ -1,5 +1,9 @@
 # Changelog Zendure
 
+# 0.3.0
+
+- Lecture des appareils sans API locale (Hyper 2000, Ace 1500...) via MQTT Manager, en lecture seule
+
 # 0.2.1
 
 - Widget : une seule infobulle par valeur

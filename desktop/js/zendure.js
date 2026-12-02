@@ -214,10 +214,12 @@ document.getElementById('bt_zendureSearch')?.addEventListener('click', function 
   }
   root.dataset.busy = '1'
   say('{{Recherche en cours, une dizaine de secondes...}}', 'info')
-  call({ action: 'search' }, function (devices) {
+  call({ action: 'search' }, function (result) {
     root.dataset.busy = '0'
+    const devices = result.devices
+    const notes = { new: '{{Écoute MQTT activée (Hyper, Ace...) : relancez la recherche dans une minute.}}', busy: '{{Les topics MQTT de ces appareils sont déjà pris par un autre plugin.}}' }
     if (devices.length == 0) {
-      say('{{Aucun appareil trouvé. La recherche ne traverse pas toujours Docker ou le Wi-Fi : ajoutez-le avec son adresse IP.}}', 'warning')
+      say((notes[result.mqtt] ? notes[result.mqtt] + ' ' : '') + '{{Aucun appareil trouvé. La recherche ne traverse pas toujours Docker ou le Wi-Fi : ajoutez-le avec son adresse IP.}}', 'warning')
       return
     }
     const table = document.createElement('table')
@@ -237,7 +239,7 @@ document.getElementById('bt_zendureSearch')?.addEventListener('click', function 
       button.addEventListener('click', function () {
         if (button.classList.contains('disabled')) return
         button.classList.add('disabled')
-        call({ action: 'addDevice', ip: device.ip }, function () {
+        call(device.token ? { action: 'addMqttDevice', token: device.token } : { action: 'addDevice', ip: device.ip }, function () {
           cell.textContent = '{{Ajouté : rechargez la page}}'
         }, function (message) {
           button.classList.remove('disabled')
@@ -247,6 +249,7 @@ document.getElementById('bt_zendureSearch')?.addEventListener('click', function 
       cell.appendChild(button)
     })
     root.textContent = ''
+    if (notes[result.mqtt]) say(notes[result.mqtt], 'info')
     root.appendChild(table)
   }, function (message) {
     root.dataset.busy = '0'
