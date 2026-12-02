@@ -20,7 +20,7 @@ Capture réalisée avec le widget du plugin et des données de démonstration.
 |---|---|
 | SolarFlow 800, SolarFlow 800 Pro | Testés |
 | SolarFlow 800 Plus, 1600 AC+, 2400 AC, 2400 AC+, 2400 Pro | Dans la liste zenSDK, non testés |
-| Hyper 2000 | Lecture seule, via MQTT Manager (connexion au broker testée, lecture à confirmer) |
+| Hyper 2000 | Lecture seule, via MQTT Manager (testé) : voir [Hyper 2000 et MQTT](#hyper-2000-et-mqtt) |
 | Hub 1200, Hub 2000, Ace 1500, AIO 2400 | Lecture seule via MQTT Manager, non testés |
 
 ## Fonctions
@@ -41,6 +41,79 @@ La régulation zéro injection existe en **simulation** seulement : le plugin ca
 2. Réserver l'adresse IP de chaque appareil dans la box.
 3. Cliquer sur **Rechercher**, puis sur **Ajouter**. Si rien n'est trouvé, utiliser **Ajouter** et saisir l'adresse IP.
 4. Choisir un objet parent et sauvegarder. Les commandes sont créées à la première lecture.
+
+## Hyper 2000 et MQTT
+
+L'Hyper 2000 n'a pas d'API locale : il publie ses valeurs sur un broker MQTT. Avec le broker de **MQTT Manager**, trois réglages sont nécessaires, testés avec un firmware v2.1.47.
+
+1. **Rediriger l'Hyper vers le broker** de Jeedom, par Bluetooth. L'intégration Zendure de Home Assistant le fait (mode de connexion « Local », serveur = adresse de Jeedom, puis **Reset connexion**). L'Hyper redémarre.
+2. **Ouvrir le port 8883 à l'Hyper** : il s'y connecte en TLS 1.2 avec d'anciens chiffrements et sans certificat client.
+3. **Lui créer un utilisateur** : il se connecte avec un identifiant dérivé de son `deviceId`.
+
+Ensuite, dans le plugin, **Rechercher** active l'écoute de ses topics, puis **Rechercher** à nouveau une minute plus tard propose l'Hyper.
+
+> Ces réglages affaiblissent le TLS du seul port 8883 (anciens chiffrements, plus de certificat client) ; le mot de passe reste obligatoire. À réserver à un réseau local de confiance. Une mise à jour du firmware de l'Hyper peut changer ces exigences.
+
+### Port 8883
+
+MQTT Manager ne réécrit pas toujours son fichier à l'enregistrement de sa configuration : modifier les deux. Dans **Plugins → MQTT Manager → Configuration**, bloc `listener 8883` des paramètres Mosquitto, remplacer `require_certificate true` par :
+
+```
+require_certificate false
+ciphers DEFAULT:AES256-SHA256:AES128-SHA256:AES256-SHA:AES128-SHA@SECLEVEL=0
+```
+
+Puis le fichier lu par Mosquitto, en SSH (vérifier d'abord le numéro de ligne avec `grep`) :
+
+```sh
+cd /var/www/html/plugins/mqtt2/data
+grep -n "listener\|require_certificate\|ciphers" mosquitto.conf
+sudo cp -p mosquitto.conf mosquitto.conf.bak
+sudo sed -i 's/^require_certificate true$/require_certificate false\nciphers DEFAULT:AES256-SHA256:AES128-SHA256:AES256-SHA:AES128-SHA@SECLEVEL=0/' mosquitto.conf
+sudo chown www-data:www-data mosquitto.conf
+sudo systemctl restart mosquitto
+```
+
+Le `sed` ne vise que la ligne `require_certificate true`, présente seulement dans le bloc 8883 de la configuration par défaut : le vérifier avec le `grep`. Le redémarrage coupe MQTT quelques secondes pour tous les clients.
+
+### Utilisateur de l'Hyper
+
+Utilisateur : le `deviceId` de l'Hyper (dans les diagnostics de l'appareil Home Assistant ou dans les topics `/<productKey>/<deviceId>/...`). Mot de passe : MD5 du `deviceId`, en hexadécimal majuscule, caractères 9 à 24 (d'après l'intégration Zendure-HA).
+
+```sh
+printf '%s' 'DEVICE_ID' | md5sum | cut -c9-24 | tr 'a-f' 'A-F'
+```
+
+Ajouter la ligne `DEVICE_ID:MOT_DE_PASSE` dans **MQTT Manager → Configuration → Authentification**, sauvegarder, puis **(Re)Démarrer** le démon de MQTT Manager, qui recrée le fichier des mots de passe. Vérifier et faire relire le fichier :
+
+```sh
+sudo grep -c "^DEVICE_ID:" /var/www/html/plugins/mqtt2/data/passwords
+sudo systemctl reload mosquitto
+```
+
+Si la ligne manque toujours (`0`), l'ajouter à la main :
+
+```sh
+cd /var/www/html/plugins/mqtt2/data
+sudo mosquitto_passwd -b passwords 'DEVICE_ID' 'MOT_DE_PASSE'
+sudo chown www-data:www-data passwords
+sudo systemctl reload mosquitto
+```
+
+Ne pas publier le `deviceId` : le mot de passe s'en déduit.
+
+### Vérifier
+
+```sh
+ss -tn state established | grep ADRESSE_IP_HYPER
+sudo journalctl -u mosquitto --since "-10 min" | grep -E "ADRESSE_IP_HYPER|not authori" | tail
+```
+
+Une connexion établie vers `:8883` : c'est bon. Des « not authorised » en boucle : utilisateur ou mot de passe. « no shared cipher » ou erreur TLS : port 8883.
+
+### Après une restauration de sauvegarde
+
+Une sauvegarde Jeedom restaure les fichiers de MQTT Manager **tels qu'ils étaient à la date de la sauvegarde**. Si elle est antérieure à ces réglages, l'Hyper ne se connecte plus : refaire **Port 8883** et **Utilisateur de l'Hyper**, puis vérifier que ce plugin est bien dans sa dernière version (une ancienne version sans lecture MQTT fait retirer l'écoute de ses topics par MQTT Manager) et relancer **Rechercher**. Faire une nouvelle sauvegarde une fois tout rétabli.
 
 ## Pilotage
 
