@@ -158,6 +158,12 @@ $eqLogics = eqLogic::byType($plugin->getId());
 								<label class="col-sm-4 control-label">{{Numéro de série}}</label>
 								<div class="col-sm-6"><span class="eqLogicAttr label label-default" data-l1key="configuration" data-l2key="sn"></span></div>
 							</div>
+							<div class="form-group">
+								<label class="col-sm-4 control-label">{{Dernière charge complète}}
+									<sup><i class="fas fa-question-circle tooltips" title="{{À renseigner seulement si la batterie a atteint 100 % sans que le plugin le voie. Laisser vide sinon : le plugin la note seul.}}"></i></sup>
+								</label>
+								<div class="col-sm-6"><input type="datetime-local" class="eqLogicAttr form-control" data-l1key="configuration" data-l2key="lastFullManual"></div>
+							</div>
 						</div>
 
 						<!-- Partie droite de l'onglet "Équipement" -->

@@ -22,6 +22,7 @@ require_once __DIR__ . '/zendureDiscovery.class.php';
 
 class zendure extends eqLogic {
   const MISSING_READS = 3;
+  private $_lastFullManual = null;
   const CONFIRM_READS = 4;
   const CALIBRATION_DAYS = 30;
   const MAX_GAP = 300;
@@ -194,6 +195,20 @@ class zendure extends eqLogic {
       $this->setConfiguration('control', 0);
       $this->setConfiguration('host', '');
     }
+    // Date de dernière charge complète saisie à la main (appareil non suivi à ce moment-là)
+    $manual = trim((string) $this->getConfiguration('lastFullManual'));
+    $this->setConfiguration('lastFullManual', '');
+    $this->_lastFullManual = null;
+    if ($manual != '') {
+      $time = strtotime($manual);
+      if ($time === false || $time > time() + 300 || $time < time() - 60 * 86400) {
+        throw new Exception(__('Date de dernière charge complète invalide : entre les 60 derniers jours et maintenant', __FILE__));
+      }
+      if ($this->getIdentity() == '') {
+        throw new Exception(__('Appareil pas encore identifié : attendez sa première lecture', __FILE__));
+      }
+      $this->_lastFullManual = $time;
+    }
     $host = trim((string) $this->getConfiguration('host'));
     $host = $host == '' ? '' : zendureApi::checkHost($host);
     $this->setConfiguration('host', $host);
@@ -217,6 +232,12 @@ class zendure extends eqLogic {
   }
 
   public function postSave() {
+    if ($this->_lastFullManual !== null) {
+      config::save('lastFull::' . $this->getIdentity(), $this->_lastFullManual, 'zendure');
+      log::add('zendure', 'info', $this->getHumanName() . ' : ' . __('dernière charge complète saisie', __FILE__) . ' ' . date('Y-m-d H:i', $this->_lastFullManual));
+      $this->_lastFullManual = null;
+      $this->updateCalibration($this->getIdentity(), array());
+    }
     $this->ensureCmd('online', 'Connecté', 'info', 'binary', '', 1, 0);
     $this->ensureCmd('batteryPower', 'Puissance batterie', 'info', 'numeric', 'W', 1, 1);
     $this->ensureCmd('refresh', 'Rafraîchir', 'action', 'other', '', 1, 0);
@@ -282,6 +303,11 @@ class zendure extends eqLogic {
   const MQTT_ROOT = '';
   const MQTT_APPLY = 15;
   const MQTT_SILENCE = 600;
+
+  /** Identifiant sous lequel sont rangées calibration et énergies : numéro de série, ou deviceId en MQTT. */
+  public function getIdentity() {
+    return (string) $this->getConfiguration($this->isMqtt() ? 'deviceId' : 'sn');
+  }
 
   public function isMqtt() {
     return $this->getConfiguration('transport') == 'mqtt';

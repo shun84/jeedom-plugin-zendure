@@ -4,7 +4,7 @@
 
 Plugin [Jeedom](https://www.jeedom.com) pour les batteries solaires Zendure SolarFlow compatibles [zenSDK](https://github.com/Zendure/zenSDK). Il communique directement avec les appareils sur le réseau local : ni compte, ni cloud.
 
-**Version 0.3.0** · Jeedom 4.4 ou supérieur · Debian 12 · sans dépendance ni démon
+**Version 0.3.1** · Jeedom 4.4 ou supérieur · Debian 12 · sans dépendance ni démon
 
 > Projet communautaire, sans lien avec Zendure ou Jeedom. Piloter une batterie se fait sous votre responsabilité.
 
@@ -28,7 +28,7 @@ Capture réalisée avec le widget du plugin et des données de démonstration.
 - **Lecture** chaque minute : niveau, puissances solaire, batterie, maison et secteur, seuils, limites, températures, signal Wi-Fi, état de chaque batterie.
 - **Batteries** reconnues par modèle, renommables, avec présence et écart de tension des cellules.
 - **Énergies** (kWh), énergie disponible, temps restant et rendement estimés.
-- **Calibration** : en cours, dernière charge complète et prochaine date estimée.
+- **Calibration** : en cours, dernière charge complète (modifiable à la main) et prochaine date estimée.
 - **Widget** pour PC et mobile, mis à jour en direct.
 - **Pilotage manuel**, désactivé par défaut : charger, décharger, arrêter, limites, seuils, mode AC.
 - **Recherche** des appareils sur le réseau.

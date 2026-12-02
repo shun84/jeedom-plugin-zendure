@@ -1,5 +1,9 @@
 # Changelog Zendure
 
+# 0.3.1
+
+- Date de dernière charge complète modifiable à la main (calibration)
+
 # 0.3.0
 
 - Lecture des appareils sans API locale (Hyper 2000, Ace 1500...) via MQTT Manager, en lecture seule
