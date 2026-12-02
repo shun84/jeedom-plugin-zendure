@@ -307,6 +307,11 @@ class zendure extends eqLogic {
 
   /*     * ***************************Régulation**************************** */
 
+  /** Écoute du compteur (voir zendureRegulation::syncListener). */
+  public static function onMeter($_option) {
+    zendureRegulation::onMeter($_option);
+  }
+
   public static function postConfig_regulation($_value) {
     zendureRegulation::syncListener();
   }

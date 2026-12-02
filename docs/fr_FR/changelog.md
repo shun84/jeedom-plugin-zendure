@@ -1,5 +1,9 @@
 # Changelog Zendure
 
+# 0.4.1
+
+- Simulation : l'écoute du compteur était supprimée par Jeedom à la première mesure
+
 # 0.4.0
 
 - Régulation zéro injection en simulation : consigne calculée par appareil, aucun ordre envoyé

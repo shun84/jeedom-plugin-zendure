@@ -23,6 +23,10 @@ function zendure_install() {
 
 // Fonction exécutée automatiquement après la mise à jour du plugin
 function zendure_update() {
+  // 0.4.1 : l'écoute du compteur passe par la classe principale
+  if (class_exists('zendureRegulation')) {
+    zendureRegulation::syncListener();
+  }
 }
 
 // Fonction exécutée automatiquement après la suppression du plugin

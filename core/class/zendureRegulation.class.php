@@ -35,7 +35,8 @@ class zendureRegulation {
       return false;
     }
     $listener = new listener();
-    $listener->setClass('zendureRegulation');
+    // Jeedom ne charge seule que la classe principale du plugin : l'écoute passe par elle
+    $listener->setClass('zendure');
     $listener->setFunction('onMeter');
     $listener->emptyEvent();
     $listener->addEvent($cmdId);
@@ -43,10 +44,12 @@ class zendureRegulation {
     return true;
   }
 
-  /** Jeedom renvoie une seule écoute à la fois : on boucle jusqu'à n'en plus trouver. */
+  /** Jeedom renvoie une seule écoute à la fois : on boucle jusqu'à n'en plus trouver (ancien nom de classe compris). */
   public static function removeListeners() {
-    for ($i = 0; $i < 20 && is_object($listener = listener::byClassAndFunction('zendureRegulation', 'onMeter')); $i++) {
-      $listener->remove();
+    foreach (array('zendure', 'zendureRegulation') as $class) {
+      for ($i = 0; $i < 20 && is_object($listener = listener::byClassAndFunction($class, 'onMeter')); $i++) {
+        $listener->remove();
+      }
     }
   }
 
