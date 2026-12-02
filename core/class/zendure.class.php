@@ -19,6 +19,7 @@
 require_once __DIR__ . '/../../../../core/php/core.inc.php';
 require_once __DIR__ . '/zendureApi.class.php';
 require_once __DIR__ . '/zendureDiscovery.class.php';
+require_once __DIR__ . '/zendureRegulation.class.php';
 
 class zendure extends eqLogic {
   const MISSING_READS = 3;
@@ -303,6 +304,35 @@ class zendure extends eqLogic {
   const MQTT_ROOT = '';
   const MQTT_APPLY = 15;
   const MQTT_SILENCE = 600;
+
+  /*     * ***************************Régulation**************************** */
+
+  public static function postConfig_regulation($_value) {
+    zendureRegulation::syncListener();
+  }
+
+  public static function postConfig_meterCmd($_value) {
+    zendureRegulation::syncListener();
+  }
+
+  /** Propriétés actuelles, lues sans rien envoyer ; null si indisponibles. */
+  public function liveProperties() {
+    if ($this->isMqtt()) {
+      $state = cache::byKey('zendure::mqtt::' . $this->getConfiguration('productKey') . '::' . $this->getConfiguration('deviceId'))->getValue(null);
+      return is_array($state) && isset($state['seen']) && time() - $state['seen'] < 120 ? $state['properties'] : null;
+    }
+    if ($this->getConfiguration('host') == '') {
+      return null;
+    }
+    $data = zendureApi::report($this->getConfiguration('host'));
+    return isset($data['sn']) && $data['sn'] === $this->getConfiguration('sn') ? $data['properties'] : null;
+  }
+
+  /** Consigne calculée par la simulation : + décharge, - charge. Jamais envoyée à l'appareil. */
+  public function setSimulation($_power) {
+    $this->ensureCmd('simTarget', 'Consigne simulée', 'info', 'numeric', 'W', 0, 1);
+    $this->checkAndUpdateCmd('simTarget', (int) $_power);
+  }
 
   /** Identifiant sous lequel sont rangées calibration et énergies : numéro de série, ou deviceId en MQTT. */
   public function getIdentity() {

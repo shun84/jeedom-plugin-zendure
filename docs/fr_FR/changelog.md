@@ -1,5 +1,9 @@
 # Changelog Zendure
 
+# 0.4.0
+
+- Régulation zéro injection en simulation : consigne calculée par appareil, aucun ordre envoyé
+
 # 0.3.1
 
 - Date de dernière charge complète modifiable à la main (calibration)

@@ -1,0 +1,250 @@
+<?php
+/*
+ * Plugin Zendure pour Jeedom
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * Régulation zéro injection, en SIMULATION uniquement : calcule la consigne de chaque appareil à partir
+ * du compteur (P1) et l'enregistre dans une commande « Consigne simulée ». Aucun ordre n'est envoyé.
+ * Principe repris du Zendure Manager (Zendure-HA, mode « matching »), simplifié.
+ */
+class zendureRegulation {
+  const INTERVAL = 4;          // secondes minimum entre deux calculs
+  const POWER_START = 50;      // en dessous, pas de mise en route d'un appareil supplémentaire
+  const DEADBAND = 10;         // consigne totale considérée comme nulle
+  const FLIP_DELAY = 60;       // délai avant de passer de la décharge à la charge
+
+  /** Crée ou supprime l'écoute du compteur selon la configuration. */
+  public static function syncListener() {
+    self::removeListeners();
+    $cmdId = self::meterCmdId();
+    if (config::byKey('regulation', 'zendure', 'off') != 'simulation' || $cmdId === null) {
+      return false;
+    }
+    $listener = new listener();
+    $listener->setClass('zendureRegulation');
+    $listener->setFunction('onMeter');
+    $listener->emptyEvent();
+    $listener->addEvent($cmdId);
+    $listener->save();
+    return true;
+  }
+
+  /** Jeedom renvoie une seule écoute à la fois : on boucle jusqu'à n'en plus trouver. */
+  public static function removeListeners() {
+    for ($i = 0; $i < 20 && is_object($listener = listener::byClassAndFunction('zendureRegulation', 'onMeter')); $i++) {
+      $listener->remove();
+    }
+  }
+
+  /** Commande info numérique du compteur, ou null. */
+  public static function meterCmdId() {
+    // Saisie possible sous la forme #123# ou #[Objet][Equipement][Commande]#
+    $id = str_replace('#', '', cmd::humanReadableToCmd((string) config::byKey('meterCmd', 'zendure', '')));
+    if (!is_numeric($id)) {
+      return null;
+    }
+    $cmd = cmd::byId($id);
+    return is_object($cmd) && $cmd->getType() == 'info' && $cmd->getSubType() == 'numeric' ? (int) $id : null;
+  }
+
+  /** Appelé par Jeedom à chaque nouvelle valeur du compteur (positive = consommation sur le réseau). */
+  public static function onMeter($_option) {
+    if (config::byKey('regulation', 'zendure', 'off') != 'simulation' || !isset($_option['value']) || !is_numeric($_option['value'])) {
+      return;
+    }
+    $lock = fopen(jeedom::getTmpFolder('zendure') . '/regulation', 'c');
+    if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
+      return;
+    }
+    try {
+      $state = cache::byKey('zendure::regulation')->getValue(array());
+      $state = is_array($state) ? $state : array();
+      $now = microtime(true);
+      if (isset($state['time']) && $now - $state['time'] < self::INTERVAL && $now >= $state['time']) {
+        return;
+      }
+      $state['time'] = $now;
+      $devices = self::devices();
+      $result = self::compute((float) $_option['value'], $devices, $state, $now);
+      cache::set('zendure::regulation', $result['state']);
+      foreach ($devices as $id => $device) {
+        $eqLogic = eqLogic::byId($id);
+        if (is_object($eqLogic)) {
+          $eqLogic->setSimulation(isset($result['targets'][$id]) ? $result['targets'][$id] : 0);
+        }
+      }
+      log::add('zendure', 'debug', 'Simulation : compteur ' . round($_option['value']) . ' W, consigne ' . $result['setpoint'] . ' W, répartition ' . json_encode($result['targets']));
+    } catch (Throwable $e) {
+      log::add('zendure', 'debug', 'Simulation : ' . $e->getMessage());
+    } finally {
+      flock($lock, LOCK_UN);
+      fclose($lock);
+    }
+  }
+
+  /** État actuel de chaque appareil activé et en ligne, lu sans rien envoyer. */
+  public static function devices() {
+    $devices = array();
+    foreach (eqLogic::byType('zendure', true) as $eqLogic) {
+      try {
+        $properties = $eqLogic->liveProperties();
+      } catch (Throwable $e) {
+        continue;
+      }
+      if (!is_array($properties)) {
+        continue;
+      }
+      $p = zendure::normalizeSoc($properties);
+      $num = function ($_key, $_default = null) use ($p) {
+        return isset($p[$_key]) && is_numeric($p[$_key]) ? (float) $p[$_key] : $_default;
+      };
+      if ($num('electricLevel') === null) {
+        continue;
+      }
+      $devices[$eqLogic->getId()] = array(
+        'level' => $num('electricLevel'),
+        'min' => $num('minSoc', 10),
+        'max' => $num('socSet', 100),
+        'in' => $num('gridInputPower', 0),
+        'out' => $num('outputHomePower', 0),
+        'solar' => $num('solarInputPower', 0),
+        'pmax' => $num('inverseMaxPower', $eqLogic->isMqtt() ? 1200 : 800),
+        'cmax' => $num('chargeMaxLimit', $num('chargeLimit', $eqLogic->isMqtt() ? 1200 : 800))
+      );
+    }
+    return $devices;
+  }
+
+  /**
+   * Consigne totale et répartition. $_meter : puissance au compteur (+ achat, - injection).
+   * Retour : setpoint (+ décharge, - charge), targets [id => W], state.
+   */
+  public static function compute($_meter, $_devices, $_state, $_now) {
+    // Ce que la maison consommerait sans les batteries = compteur + ce qu'elles fournissent - ce qu'elles prennent
+    $setpoint = $_meter;
+    foreach ($_devices as $device) {
+      $setpoint += $device['out'] - $device['in'];
+    }
+    $setpoint = (int) round($setpoint);
+    if (abs($setpoint) < self::DEADBAND) {
+      $setpoint = 0;
+    }
+    // Pas de bascule immédiate de la décharge vers la charge (passage d'un nuage...)
+    $direction = $setpoint > 0 ? 1 : ($setpoint < 0 ? -1 : 0);
+    if ($direction < 0 && (!isset($_state['direction']) || $_state['direction'] >= 0)) {
+      $_state['chargeSince'] = isset($_state['chargeSince']) ? $_state['chargeSince'] : $_now;
+      if ($_now - $_state['chargeSince'] < self::FLIP_DELAY) {
+        $_state['direction'] = 0;
+        return array('setpoint' => $setpoint, 'targets' => array_fill_keys(array_keys($_devices), 0), 'state' => $_state);
+      }
+    }
+    if ($direction >= 0) {
+      unset($_state['chargeSince']);
+    }
+    $_state['direction'] = $direction;
+    $targets = $direction > 0 ? self::share($setpoint, $_devices, 'discharge') : ($direction < 0 ? self::share($setpoint, $_devices, 'charge') : array());
+    foreach ($_devices as $id => $device) {
+      if (!isset($targets[$id])) {
+        $targets[$id] = 0;
+      }
+    }
+    ksort($targets);
+    return array('setpoint' => $setpoint, 'targets' => $targets, 'state' => $_state);
+  }
+
+  /**
+   * Répartition proportionnelle : en décharge selon le niveau, en charge selon la place restante.
+   * Plafonnée par appareil ; un appareil qui recevrait moins de POWER_START est écarté si d'autres suffisent.
+   */
+  public static function share($_setpoint, $_devices, $_mode) {
+    $eligible = array();
+    foreach ($_devices as $id => $device) {
+      if ($_mode == 'discharge' && ($device['level'] > $device['min'] || $device['solar'] > 0)) {
+        $eligible[$id] = array('weight' => $device['pmax'] * max(1, $device['level']), 'cap' => $device['pmax']);
+      } elseif ($_mode == 'charge' && $device['level'] < $device['max']) {
+        $eligible[$id] = array('weight' => $device['cmax'] * max(1, 100 - $device['level']), 'cap' => $device['cmax']);
+      }
+    }
+    $total = abs($_setpoint);
+    while (true) {
+      $targets = self::proportional($total, $eligible);
+      // Écarter le plus petit s'il tourne trop bas et que les autres peuvent prendre sa part
+      asort($targets);
+      $smallest = key($targets);
+      if (count($targets) > 1 && $targets[$smallest] < self::POWER_START) {
+        $capacity = 0;
+        foreach ($eligible as $id => $e) {
+          $capacity += $id == $smallest ? 0 : $e['cap'];
+        }
+        if ($capacity >= $total) {
+          unset($eligible[$smallest]);
+          continue;
+        }
+      }
+      break;
+    }
+    $sign = $_mode == 'discharge' ? 1 : -1;
+    foreach ($targets as $id => $value) {
+      $targets[$id] = $sign * $value;
+    }
+    return $targets;
+  }
+
+  /** Partage proportionnel aux poids, en respectant les plafonds (répartition du reste). */
+  private static function proportional($_total, $_eligible) {
+    $targets = array();
+    $left = $_total;
+    $open = $_eligible;
+    while ($left > 0.5 && count($open) > 0) {
+      $weights = 0;
+      foreach ($open as $e) {
+        $weights += $e['weight'];
+      }
+      $capped = false;
+      foreach ($open as $id => $e) {
+        $share = $weights > 0 ? $left * $e['weight'] / $weights : $left / count($open);
+        if ((isset($targets[$id]) ? $targets[$id] : 0) + $share >= $e['cap']) {
+          $left -= $e['cap'] - (isset($targets[$id]) ? $targets[$id] : 0);
+          $targets[$id] = $e['cap'];
+          unset($open[$id]);
+          $capped = true;
+        }
+      }
+      if (!$capped) {
+        foreach ($open as $id => $e) {
+          $targets[$id] = (isset($targets[$id]) ? $targets[$id] : 0) + ($weights > 0 ? $left * $e['weight'] / $weights : $left / count($open));
+        }
+        $left = 0;
+      }
+    }
+    foreach ($_eligible as $id => $e) {
+      $targets[$id] = (int) round(isset($targets[$id]) ? $targets[$id] : 0);
+    }
+    // Arrondis : l'écart (1 ou 2 W) va au plus gros qui a encore de la marge
+    $gap = (int) round(min($_total, array_sum(array_column($_eligible, 'cap')))) - array_sum($targets);
+    arsort($targets);
+    foreach ($targets as $id => $value) {
+      if ($gap == 0) {
+        break;
+      }
+      $step = $gap > 0 ? min($gap, $_eligible[$id]['cap'] - $value) : max($gap, -$value);
+      $targets[$id] += $step;
+      $gap -= $step;
+    }
+    return $targets;
+  }
+}

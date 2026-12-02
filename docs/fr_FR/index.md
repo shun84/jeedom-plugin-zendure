@@ -30,3 +30,7 @@ L'appareil ne fournit pas de compteurs : les kWh sont calculés à partir des pu
 ## Appareils MQTT (Hyper 2000, Ace 1500...)
 
 Ces appareils n'ont pas d'API locale : ils publient sur un broker MQTT. Si l'appareil est connecté au broker de **MQTT Manager**, cliquer sur **Rechercher** active l'écoute de leurs topics (ceux qui commencent par « / »), puis relancer la recherche une minute plus tard. Lecture seule : aucun ordre n'est envoyé.
+
+## Régulation (simulation)
+
+Dans la configuration du plugin : choisir le **compteur** (puissance au compteur général, positive à l'achat) et le mode **Simulation**. À chaque nouvelle mesure (au plus toutes les 4 secondes), le plugin calcule la puissance que chaque appareil devrait fournir (+) ou absorber (-) et l'enregistre dans sa commande **Consigne simulée**. Rien n'est envoyé aux appareils : comparer cette consigne avec ce qu'ils font réellement.
