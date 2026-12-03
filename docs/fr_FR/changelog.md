@@ -1,5 +1,9 @@
 # Changelog Zendure
 
+# 0.4.2
+
+- Simulation : une batterie au seuil bas ne reçoit plus qu'au plus son solaire du moment (elle recevait jusqu'à sa puissance maximale dès qu'un peu de soleil arrivait)
+
 # 0.4.1
 
 - Simulation : l'écoute du compteur était supprimée par Jeedom à la première mesure

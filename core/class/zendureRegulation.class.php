@@ -176,8 +176,12 @@ class zendureRegulation {
   public static function share($_setpoint, $_devices, $_mode) {
     $eligible = array();
     foreach ($_devices as $id => $device) {
-      if ($_mode == 'discharge' && ($device['level'] > $device['min'] || $device['solar'] > 0)) {
+      if ($_mode == 'discharge' && $device['level'] > $device['min']) {
         $eligible[$id] = array('weight' => $device['pmax'] * max(1, $device['level']), 'cap' => $device['pmax']);
+      } elseif ($_mode == 'discharge' && $device['solar'] > 0) {
+        // Au seuil bas : la batterie ne fournit plus rien, seul le solaire du moment peut passer vers la maison
+        $cap = min($device['pmax'], (int) floor($device['solar']));
+        $eligible[$id] = array('weight' => $cap, 'cap' => $cap);
       } elseif ($_mode == 'charge' && $device['level'] < $device['max']) {
         $eligible[$id] = array('weight' => $device['cmax'] * max(1, 100 - $device['level']), 'cap' => $device['cmax']);
       }
