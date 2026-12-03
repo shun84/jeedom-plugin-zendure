@@ -264,7 +264,40 @@ class zendure extends eqLogic {
     $cmd->setUnite($_unit);
     $cmd->setIsVisible($_visible);
     $cmd->setIsHistorized($_history);
+    if (in_array($_logicalId, self::$_preciseHistory)) {
+      $cmd->setConfiguration('historizeMode', 'none');
+      $cmd->setConfiguration('historyPurge', '-6 month');
+    }
     $cmd->save();
+  }
+
+  /** Commandes dont l'historique garde chaque changement (sans moyenne horaire), pour analyser la régulation. */
+  public static $_preciseHistory = array('simTarget', 'outputHomePower', 'gridInputPower', 'solarInputPower', 'electricLevel');
+
+  /** Une seule fois : historique précis sur les commandes existantes ; un réglage choisi par l'utilisateur est conservé. */
+  public static function preciseHistory() {
+    if (config::byKey('preciseHistory', 'zendure', 0) == 1) {
+      return 0;
+    }
+    $count = 0;
+    foreach (eqLogic::byType('zendure') as $eqLogic) {
+      foreach (self::$_preciseHistory as $logicalId) {
+        $cmd = $eqLogic->getCmd('info', $logicalId);
+        if (!is_object($cmd)) {
+          continue;
+        }
+        if (in_array($cmd->getConfiguration('historizeMode', ''), array('', 'avg'))) {
+          $cmd->setConfiguration('historizeMode', 'none');
+        }
+        if ($cmd->getConfiguration('historyPurge', '') == '') {
+          $cmd->setConfiguration('historyPurge', '-6 month');
+        }
+        $cmd->save();
+        $count++;
+      }
+    }
+    config::save('preciseHistory', 1, 'zendure');
+    return $count;
   }
 
   private function setValue($_logicalId, $_definition, $_raw, $_prefix = '') {

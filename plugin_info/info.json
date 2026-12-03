@@ -1,7 +1,7 @@
 {
     "id": "zendure",
     "name": "Zendure",
-    "pluginVersion": "0.4.2",
+    "pluginVersion": "0.4.3",
     "description": {
         "fr_FR": "Lecture locale des batteries Zendure SolarFlow compatibles zenSDK"
     },

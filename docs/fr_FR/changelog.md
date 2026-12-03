@@ -1,5 +1,9 @@
 # Changelog Zendure
 
+# 0.4.3
+
+- Historique précis (lissage « Aucun », purge à 6 mois) sur la consigne simulée, les puissances maison, secteur et solaire et le niveau : la moyenne horaire de Jeedom effaçait les retours à 0. Appliqué une fois à la mise à jour ; un lissage déjà choisi est conservé
+
 # 0.4.2
 
 - Simulation : une batterie au seuil bas ne reçoit plus qu'au plus son solaire du moment (elle recevait jusqu'à sa puissance maximale dès qu'un peu de soleil arrivait)

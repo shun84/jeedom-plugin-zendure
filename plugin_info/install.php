@@ -27,6 +27,10 @@ function zendure_update() {
   if (class_exists('zendureRegulation')) {
     zendureRegulation::syncListener();
   }
+  // 0.4.3 : historique précis (sans moyenne horaire) pour analyser la régulation
+  if (class_exists('zendure')) {
+    zendure::preciseHistory();
+  }
 }
 
 // Fonction exécutée automatiquement après la suppression du plugin
