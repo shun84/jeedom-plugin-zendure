@@ -242,6 +242,37 @@ class zendure extends eqLogic {
     $this->ensureCmd('online', 'Connecté', 'info', 'binary', '', 1, 0);
     $this->ensureCmd('batteryPower', 'Puissance batterie', 'info', 'numeric', 'W', 1, 1);
     $this->ensureCmd('refresh', 'Rafraîchir', 'action', 'other', '', 1, 0);
+    $this->ensureRegulationCmds();
+  }
+
+  /** Pause de la régulation (heures creuses, calibration...) : pilotée par scénario, n'envoie rien à l'appareil. */
+  public function ensureRegulationCmds() {
+    $this->ensureCmd('regPause', 'Régulation en pause', 'info', 'binary', '', 0, 1);
+    $info = $this->getCmd('info', 'regPause');
+    foreach (array('reg_pause' => 'Mettre en pause la régulation', 'reg_resume' => 'Reprendre la régulation') as $id => $name) {
+      if (is_object($this->getCmd('action', $id))) {
+        continue;
+      }
+      $this->ensureCmd($id, $name, 'action', 'other', '', 0, 0);
+      $cmd = $this->getCmd('action', $id);
+      if (is_object($info)) {
+        $cmd->setValue($info->getId());
+        $cmd->save();
+      }
+    }
+  }
+
+  public function isRegulationPaused() {
+    $cmd = $this->getCmd('info', 'regPause');
+    return is_object($cmd) && $cmd->execCmd() == 1;
+  }
+
+  public function setRegulationPause($_pause) {
+    $this->ensureRegulationCmds();
+    if ($this->isRegulationPaused() != (bool) $_pause) {
+      log::add('zendure', 'info', $this->getHumanName() . ' : ' . ($_pause ? __('régulation en pause', __FILE__) : __('régulation reprise', __FILE__)));
+    }
+    $this->checkAndUpdateCmd('regPause', $_pause ? 1 : 0);
   }
 
   /** Crée la commande si elle manque, sans toucher aux réglages de l'utilisateur. */
@@ -1195,6 +1226,10 @@ class zendureCmd extends cmd {
         return;
       }
       $this->getEqLogic()->refreshData();
+      return;
+    }
+    if (in_array($this->getLogicalId(), array('reg_pause', 'reg_resume'))) {
+      $this->getEqLogic()->setRegulationPause($this->getLogicalId() == 'reg_pause');
       return;
     }
     $actions = zendure::$_actions;

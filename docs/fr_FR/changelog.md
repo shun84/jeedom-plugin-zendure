@@ -1,5 +1,9 @@
 # Changelog Zendure
 
+# 0.4.4
+
+- Commandes « Mettre en pause la régulation » et « Reprendre la régulation », pour un scénario (heures creuses...) : en pause, l'appareil reçoit une consigne simulée de 0 W. Rien n'est envoyé à l'appareil
+
 # 0.4.3
 
 - Historique précis (lissage « Aucun », purge à 6 mois) sur la consigne simulée, les puissances maison, secteur et solaire et le niveau : la moyenne horaire de Jeedom effaçait les retours à 0. Appliqué une fois à la mise à jour ; un lissage déjà choisi est conservé

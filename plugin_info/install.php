@@ -30,6 +30,10 @@ function zendure_update() {
   // 0.4.3 : historique précis (sans moyenne horaire) pour analyser la régulation
   if (class_exists('zendure')) {
     zendure::preciseHistory();
+    // 0.4.4 : commandes de pause de la régulation
+    foreach (eqLogic::byType('zendure') as $eqLogic) {
+      $eqLogic->ensureRegulationCmds();
+    }
   }
 }
 

@@ -126,7 +126,9 @@ class zendureRegulation {
         'out' => $num('outputHomePower', 0),
         'solar' => $num('solarInputPower', 0),
         'pmax' => $num('inverseMaxPower', $eqLogic->isMqtt() ? 1200 : 800),
-        'cmax' => $num('chargeMaxLimit', $num('chargeLimit', $eqLogic->isMqtt() ? 1200 : 800))
+        'cmax' => $num('chargeMaxLimit', $num('chargeLimit', $eqLogic->isMqtt() ? 1200 : 800)),
+        // En pause : compté dans la consommation de la maison, mais ne reçoit aucune consigne
+        'paused' => $eqLogic->isRegulationPaused()
       );
     }
     return $devices;
@@ -176,6 +178,9 @@ class zendureRegulation {
   public static function share($_setpoint, $_devices, $_mode) {
     $eligible = array();
     foreach ($_devices as $id => $device) {
+      if (!empty($device['paused'])) {
+        continue;
+      }
       if ($_mode == 'discharge' && $device['level'] > $device['min']) {
         $eligible[$id] = array('weight' => $device['pmax'] * max(1, $device['level']), 'cap' => $device['pmax']);
       } elseif ($_mode == 'discharge' && $device['solar'] > 0) {
