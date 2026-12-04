@@ -182,13 +182,18 @@ class zendureRegulation {
         continue;
       }
       if ($_mode == 'discharge' && $device['level'] > $device['min']) {
-        $eligible[$id] = array('weight' => $device['pmax'] * max(1, $device['level']), 'cap' => $device['pmax']);
+        // Poids : niveau au-dessus du seuil bas (en points) ; la batterie la plus pleine travaille d'abord, comme Zendure Manager
+        $eligible[$id] = array('weight' => max(1, $device['level'] - $device['min']), 'cap' => $device['pmax']);
       } elseif ($_mode == 'discharge' && $device['solar'] > 0) {
         // Au seuil bas : la batterie ne fournit plus rien, seul le solaire du moment peut passer vers la maison
         $cap = min($device['pmax'], (int) floor($device['solar']));
         $eligible[$id] = array('weight' => $cap, 'cap' => $cap);
       } elseif ($_mode == 'charge' && $device['level'] < $device['max']) {
-        $eligible[$id] = array('weight' => $device['cmax'] * max(1, 100 - $device['level']), 'cap' => $device['cmax']);
+        // Charge secteur : seulement la puissance de charge que le solaire de la batterie n'occupe pas déjà
+        $room = max(0, (int) floor($device['cmax'] - $device['solar']));
+        if ($room > 0) {
+          $eligible[$id] = array('weight' => max(1, $device['max'] - $device['level']) * $room, 'cap' => $room);
+        }
       }
     }
     $total = abs($_setpoint);

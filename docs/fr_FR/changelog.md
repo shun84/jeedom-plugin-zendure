@@ -1,5 +1,9 @@
 # Changelog Zendure
 
+# 0.4.5
+
+- Simulation, répartition plus proche de Zendure Manager (rejouée sur une journée réelle : écart de 1,50 à 1,23 kWh) : en décharge, la batterie la plus pleine au-dessus de son seuil bas travaille d'abord ; en charge secteur, seule la puissance de charge que le solaire de la batterie n'occupe pas déjà est utilisée
+
 # 0.4.4
 
 - Commandes « Mettre en pause la régulation » et « Reprendre la régulation », pour un scénario (heures creuses...) : en pause, l'appareil reçoit une consigne simulée de 0 W. Rien n'est envoyé à l'appareil
