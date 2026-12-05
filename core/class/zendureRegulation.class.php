@@ -184,8 +184,9 @@ class zendureRegulation {
       if ($_mode == 'discharge' && $device['level'] > $device['min']) {
         // Poids : niveau au-dessus du seuil bas (en points) ; la batterie la plus pleine travaille d'abord, comme Zendure Manager
         $eligible[$id] = array('weight' => max(1, $device['level'] - $device['min']), 'cap' => $device['pmax']);
-      } elseif ($_mode == 'discharge' && $device['solar'] > 0) {
-        // Au seuil bas : la batterie ne fournit plus rien, seul le solaire du moment peut passer vers la maison
+      } elseif ($_mode == 'discharge' && $device['solar'] > 0 && $device['level'] >= $device['min']) {
+        // Au seuil bas : la batterie ne fournit plus rien, seul le solaire du moment peut passer vers la maison.
+        // Sous le seuil (prise secours...), l'appareil garde son solaire pour remonter au seuil : rien ne lui est demandé
         $cap = min($device['pmax'], (int) floor($device['solar']));
         $eligible[$id] = array('weight' => $cap, 'cap' => $cap);
       } elseif ($_mode == 'charge' && $device['level'] < $device['max']) {

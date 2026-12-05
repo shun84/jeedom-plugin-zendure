@@ -1,5 +1,9 @@
 # Changelog Zendure
 
+# 0.4.6
+
+- Simulation : une batterie sous son seuil bas (vidée par la prise secours...) garde son solaire pour remonter au seuil, comme l'appareil : elle ne reçoit plus de consigne de décharge (rejoué sur une matinée réelle : écart de 1,34 à 1,16 kWh)
+
 # 0.4.5
 
 - Simulation, répartition plus proche de Zendure Manager (rejouée sur une journée réelle : écart de 1,50 à 1,23 kWh) : en décharge, la batterie la plus pleine au-dessus de son seuil bas travaille d'abord ; en charge secteur, seule la puissance de charge que le solaire de la batterie n'occupe pas déjà est utilisée
