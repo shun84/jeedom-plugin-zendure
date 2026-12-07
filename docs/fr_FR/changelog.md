@@ -1,5 +1,9 @@
 # Changelog Zendure
 
+# 0.4.7
+
+- Simulation, protection contre les données trop anciennes : un appareil sans données récentes reçoit une consigne simulée de 0 W (il gardait sa dernière consigne) ; si le compteur n'envoie plus rien depuis 5 minutes, toutes les consignes simulées passent à 0 (elles restaient figées). Disparitions et retours sont notés dans le log
+
 # 0.4.6
 
 - Simulation : une batterie sous son seuil bas (vidée par la prise secours...) garde son solaire pour remonter au seuil, comme l'appareil : elle ne reçoit plus de consigne de décharge (rejoué sur une matinée réelle : écart de 1,34 à 1,16 kWh)

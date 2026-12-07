@@ -26,6 +26,7 @@ class zendureRegulation {
   const POWER_START = 50;      // en dessous, pas de mise en route d'un appareil supplémentaire
   const DEADBAND = 10;         // consigne totale considérée comme nulle
   const FLIP_DELAY = 60;       // délai avant de passer de la décharge à la charge
+  const METER_TIMEOUT = 300;   // compteur muet au-delà (secondes) : toutes les consignes simulées à 0
 
   /** Crée ou supprime l'écoute du compteur selon la configuration. */
   public static function syncListener() {
@@ -81,14 +82,18 @@ class zendureRegulation {
         return;
       }
       $state['time'] = $now;
+      if (!empty($state['meterStale'])) {
+        log::add('zendure', 'info', 'Simulation : le compteur envoie de nouveau ses mesures, reprise du calcul');
+        unset($state['meterStale']);
+      }
       $devices = self::devices();
+      $state['offline'] = self::reportOffline($devices, isset($state['offline']) && is_array($state['offline']) ? $state['offline'] : array());
       $result = self::compute((float) $_option['value'], $devices, $state, $now);
       cache::set('zendure::regulation', $result['state']);
-      foreach ($devices as $id => $device) {
-        $eqLogic = eqLogic::byId($id);
-        if (is_object($eqLogic)) {
-          $eqLogic->setSimulation(isset($result['targets'][$id]) ? $result['targets'][$id] : 0);
-        }
+      // Tous les appareils activés : un appareil sans données récentes repasse à 0 au lieu de garder sa dernière consigne
+      foreach (eqLogic::byType('zendure', true) as $eqLogic) {
+        $id = $eqLogic->getId();
+        $eqLogic->setSimulation(isset($devices[$id]) && isset($result['targets'][$id]) ? $result['targets'][$id] : 0);
       }
       log::add('zendure', 'debug', 'Simulation : compteur ' . round($_option['value']) . ' W, consigne ' . $result['setpoint'] . ' W, répartition ' . json_encode($result['targets']));
     } catch (Throwable $e) {
@@ -97,6 +102,74 @@ class zendureRegulation {
       flock($lock, LOCK_UN);
       fclose($lock);
     }
+  }
+
+  /**
+   * Appelé chaque minute : si le compteur n'envoie plus rien depuis METER_TIMEOUT, plus aucun calcul n'a lieu
+   * et les consignes resteraient figées. Elles passent à 0, avec un avertissement dans le log (une seule fois).
+   */
+  public static function watchdog($_now = null) {
+    if (config::byKey('regulation', 'zendure', 'off') != 'simulation') {
+      return;
+    }
+    $meterId = self::meterCmdId();
+    if ($meterId === null) {
+      return;
+    }
+    $now = $_now === null ? time() : $_now;
+    $age = self::meterAge($meterId, $now);
+    if ($age !== null && $age <= self::METER_TIMEOUT) {
+      return;
+    }
+    $lock = fopen(jeedom::getTmpFolder('zendure') . '/regulation', 'c');
+    if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
+      return;
+    }
+    try {
+      $state = cache::byKey('zendure::regulation')->getValue(array());
+      $state = is_array($state) ? $state : array();
+      if (empty($state['meterStale'])) {
+        $since = $age === null ? 'jamais reçu' : 'muet depuis ' . round($age / 60) . ' min';
+        log::add('zendure', 'warning', 'Simulation : compteur ' . $since . ', consignes simulées mises à 0 jusqu\'à sa prochaine mesure');
+        $state['meterStale'] = true;
+        cache::set('zendure::regulation', $state);
+      }
+      foreach (eqLogic::byType('zendure', true) as $eqLogic) {
+        $eqLogic->setSimulation(0);
+      }
+    } finally {
+      flock($lock, LOCK_UN);
+      fclose($lock);
+    }
+  }
+
+  /** Secondes depuis la dernière mesure reçue du compteur (répétitions comprises), null si aucune. */
+  public static function meterAge($_cmdId, $_now) {
+    $cmd = cmd::byId($_cmdId);
+    if (!is_object($cmd)) {
+      return null;
+    }
+    $collect = strtotime((string) $cmd->getCollectDate());
+    return $collect === false ? null : max(0, $_now - $collect);
+  }
+
+  /** Signale dans le log les appareils qui disparaissent ou reviennent ; retourne la liste des absents. */
+  private static function reportOffline($_devices, $_previous) {
+    $offline = array();
+    foreach (eqLogic::byType('zendure', true) as $eqLogic) {
+      $id = $eqLogic->getId();
+      if (isset($_devices[$id])) {
+        if (in_array($id, $_previous)) {
+          log::add('zendure', 'info', 'Simulation : ' . $eqLogic->getHumanName() . ' de nouveau disponible');
+        }
+        continue;
+      }
+      $offline[] = $id;
+      if (!in_array($id, $_previous)) {
+        log::add('zendure', 'warning', 'Simulation : ' . $eqLogic->getHumanName() . ' sans données récentes, consigne simulée à 0 et ignoré dans le calcul');
+      }
+    }
+    return $offline;
   }
 
   /** État actuel de chaque appareil activé et en ligne, lu sans rien envoyer. */

@@ -81,6 +81,11 @@ class zendure extends eqLogic {
   /*     * ***************************Tâches******************************* */
 
   public static function cron() {
+    try {
+      zendureRegulation::watchdog();
+    } catch (Throwable $e) {
+      log::add('zendure', 'debug', 'Simulation : ' . $e->getMessage());
+    }
     foreach (eqLogic::byType('zendure', true) as $eqLogic) {
       if ($eqLogic->isMqtt()) {
         $eqLogic->checkMqttSilence();
