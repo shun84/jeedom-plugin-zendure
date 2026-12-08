@@ -201,7 +201,9 @@ class zendureRegulation {
         'pmax' => $num('inverseMaxPower', $eqLogic->isMqtt() ? 1200 : 800),
         'cmax' => $num('chargeMaxLimit', $num('chargeLimit', $eqLogic->isMqtt() ? 1200 : 800)),
         // En pause : compté dans la consommation de la maison, mais ne reçoit aucune consigne
-        'paused' => $eqLogic->isRegulationPaused()
+        'paused' => $eqLogic->isRegulationPaused(),
+        // Exclu de la recharge secteur : jamais de consigne de charge, la décharge reste possible
+        'gridCharge' => $eqLogic->getConfiguration('noGridCharge', 0) != 1
       );
     }
     return $devices;
@@ -262,7 +264,7 @@ class zendureRegulation {
         // Sous le seuil (prise secours...), l'appareil garde son solaire pour remonter au seuil : rien ne lui est demandé
         $cap = min($device['pmax'], (int) floor($device['solar']));
         $eligible[$id] = array('weight' => $cap, 'cap' => $cap);
-      } elseif ($_mode == 'charge' && $device['level'] < $device['max']) {
+      } elseif ($_mode == 'charge' && $device['level'] < $device['max'] && (!isset($device['gridCharge']) || $device['gridCharge'])) {
         // Charge secteur : seulement la puissance de charge que le solaire de la batterie n'occupe pas déjà
         $room = max(0, (int) floor($device['cmax'] - $device['solar']));
         if ($room > 0) {

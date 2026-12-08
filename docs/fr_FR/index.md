@@ -35,4 +35,6 @@ Ces appareils n'ont pas d'API locale : ils publient sur un broker MQTT. Si l'app
 
 Dans la configuration du plugin : choisir le **compteur** (puissance au compteur général, positive à l'achat) et le mode **Simulation**. À chaque nouvelle mesure (au plus toutes les 4 secondes), le plugin calcule la puissance que chaque appareil devrait fournir (+) ou absorber (-) et l'enregistre dans sa commande **Consigne simulée**. Rien n'est envoyé aux appareils : comparer cette consigne avec ce qu'ils font réellement.
 
+Exclure de la recharge secteur (option de chaque équipement) : l'appareil ne reçoit jamais de consigne de charge depuis le secteur ; son solaire continue de le recharger et il peut toujours décharger vers la maison. À cocher par exemple sur un SolarFlow 800, que Zendure Manager ne recharge presque jamais sur le secteur.
+
 Données trop anciennes : un appareil sans données récentes (plus de 2 minutes en MQTT, ou qui ne répond pas) est ignoré dans le calcul et sa consigne simulée passe à 0. Si le compteur n'envoie plus rien depuis 5 minutes, toutes les consignes simulées passent à 0 jusqu'à sa prochaine mesure. Chaque disparition et chaque retour sont notés une fois dans le log du plugin (avertissement à la disparition).

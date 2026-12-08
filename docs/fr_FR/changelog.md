@@ -1,5 +1,9 @@
 # Changelog Zendure
 
+# 0.4.8
+
+- Simulation : option d'équipement « Exclure de la recharge secteur ». L'appareil ne reçoit plus de consigne de charge depuis le secteur (son solaire et la décharge ne changent pas). Zendure Manager ne recharge presque jamais un SolarFlow 800 sur le secteur : en l'excluant, l'écart de la simulation en charge passe de 1,03 à 0,22 kWh sur une journée réelle
+
 # 0.4.7
 
 - Simulation, protection contre les données trop anciennes : un appareil sans données récentes reçoit une consigne simulée de 0 W (il gardait sa dernière consigne) ; si le compteur n'envoie plus rien depuis 5 minutes, toutes les consignes simulées passent à 0 (elles restaient figées). Disparitions et retours sont notés dans le log

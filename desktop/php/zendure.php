@@ -151,6 +151,12 @@ $eqLogics = eqLogic::byType($plugin->getId());
 								<div class="col-sm-6"><input type="checkbox" class="eqLogicAttr" data-l1key="configuration" data-l2key="control"></div>
 							</div>
 							<div class="form-group">
+								<label class="col-sm-4 control-label">{{Exclure de la recharge secteur}}
+									<sup><i class="fas fa-question-circle tooltips" title="{{Régulation : l'appareil ne reçoit jamais de consigne de charge depuis le secteur (il garde son solaire et peut toujours décharger). Zendure Manager ne recharge par exemple presque jamais un SolarFlow 800 sur le secteur.}}"></i></sup>
+								</label>
+								<div class="col-sm-6"><input type="checkbox" class="eqLogicAttr" data-l1key="configuration" data-l2key="noGridCharge"></div>
+							</div>
+							<div class="form-group">
 								<label class="col-sm-4 control-label">{{Modèle}}</label>
 								<div class="col-sm-6"><span class="eqLogicAttr label label-info" data-l1key="configuration" data-l2key="product"></span></div>
 							</div>
