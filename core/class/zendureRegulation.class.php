@@ -203,7 +203,9 @@ class zendureRegulation {
         // En pause : compté dans la consommation de la maison, mais ne reçoit aucune consigne
         'paused' => $eqLogic->isRegulationPaused(),
         // Exclu de la recharge secteur : jamais de consigne de charge, la décharge reste possible
-        'gridCharge' => $eqLogic->getConfiguration('noGridCharge', 0) != 1
+        'gridCharge' => $eqLogic->getConfiguration('noGridCharge', 0) != 1,
+        // Batterie pleine : son solaire part vers la maison (option « exportation d'énergie » de Zendure Manager)
+        'solarExport' => $eqLogic->getConfiguration('solarExport', 0) == 1
       );
     }
     return $devices;
@@ -220,30 +222,54 @@ class zendureRegulation {
       $setpoint += $device['out'] - $device['in'];
     }
     $setpoint = (int) round($setpoint);
+    // Batteries pleines qui renvoient leur solaire : cette part est fixe, le reste est réparti normalement
+    $exports = self::exports($_devices);
+    $devices = $_devices;
+    foreach ($exports as $id => $power) {
+      $devices[$id]['pmax'] = max(0, $devices[$id]['pmax'] - $power);
+    }
+    $rest = $setpoint - array_sum($exports);
+    if (abs($rest) < self::DEADBAND) {
+      $rest = 0;
+    }
     if (abs($setpoint) < self::DEADBAND) {
       $setpoint = 0;
     }
     // Pas de bascule immédiate de la décharge vers la charge (passage d'un nuage...)
-    $direction = $setpoint > 0 ? 1 : ($setpoint < 0 ? -1 : 0);
+    $direction = $rest > 0 ? 1 : ($rest < 0 ? -1 : 0);
     if ($direction < 0 && (!isset($_state['direction']) || $_state['direction'] >= 0)) {
       $_state['chargeSince'] = isset($_state['chargeSince']) ? $_state['chargeSince'] : $_now;
       if ($_now - $_state['chargeSince'] < self::FLIP_DELAY) {
         $_state['direction'] = 0;
-        return array('setpoint' => $setpoint, 'targets' => array_fill_keys(array_keys($_devices), 0), 'state' => $_state);
+        $targets = array_fill_keys(array_keys($_devices), 0);
+        foreach ($exports as $id => $power) {
+          $targets[$id] = $power;
+        }
+        ksort($targets);
+        return array('setpoint' => $setpoint, 'targets' => $targets, 'state' => $_state);
       }
     }
     if ($direction >= 0) {
       unset($_state['chargeSince']);
     }
     $_state['direction'] = $direction;
-    $targets = $direction > 0 ? self::share($setpoint, $_devices, 'discharge') : ($direction < 0 ? self::share($setpoint, $_devices, 'charge') : array());
+    $targets = $direction > 0 ? self::share($rest, $devices, 'discharge') : ($direction < 0 ? self::share($rest, $devices, 'charge') : array());
     foreach ($_devices as $id => $device) {
-      if (!isset($targets[$id])) {
-        $targets[$id] = 0;
-      }
+      $targets[$id] = (isset($targets[$id]) ? $targets[$id] : 0) + (isset($exports[$id]) ? $exports[$id] : 0);
     }
     ksort($targets);
     return array('setpoint' => $setpoint, 'targets' => $targets, 'state' => $_state);
+  }
+
+  /** Solaire renvoyé vers la maison par les batteries pleines qui ont l'option (W, plafonné à leur sortie). */
+  public static function exports($_devices) {
+    $exports = array();
+    foreach ($_devices as $id => $device) {
+      if (empty($device['paused']) && !empty($device['solarExport']) && $device['level'] >= $device['max'] && $device['solar'] > 0) {
+        $exports[$id] = (int) min($device['pmax'], floor($device['solar']));
+      }
+    }
+    return $exports;
   }
 
   /**

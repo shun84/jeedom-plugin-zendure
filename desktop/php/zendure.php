@@ -157,6 +157,12 @@ $eqLogics = eqLogic::byType($plugin->getId());
 								<div class="col-sm-6"><input type="checkbox" class="eqLogicAttr" data-l1key="configuration" data-l2key="noGridCharge"></div>
 							</div>
 							<div class="form-group">
+								<label class="col-sm-4 control-label">{{Renvoyer le solaire quand la batterie est pleine}}
+									<sup><i class="fas fa-question-circle tooltips" title="{{Régulation : à son niveau maximal, l'appareil reçoit une consigne égale à son solaire, que les autres batteries absorbent si elles le peuvent. À cocher comme l'option « exportation d'énergie » de Zendure Manager.}}"></i></sup>
+								</label>
+								<div class="col-sm-6"><input type="checkbox" class="eqLogicAttr" data-l1key="configuration" data-l2key="solarExport"></div>
+							</div>
+							<div class="form-group">
 								<label class="col-sm-4 control-label">{{Modèle}}</label>
 								<div class="col-sm-6"><span class="eqLogicAttr label label-info" data-l1key="configuration" data-l2key="product"></span></div>
 							</div>

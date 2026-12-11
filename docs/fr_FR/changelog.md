@@ -1,5 +1,9 @@
 # Changelog Zendure
 
+# 0.4.9
+
+- Simulation : option d'équipement « Renvoyer le solaire quand la batterie est pleine », comme l'exportation d'énergie de Zendure Manager. À son niveau maximal, l'appareil reçoit une consigne égale à son solaire (elle était de 0 W, ce qui aurait bridé son solaire en régulation réelle) et les autres batteries absorbent ce surplus
+
 # 0.4.8
 
 - Simulation : option d'équipement « Exclure de la recharge secteur ». L'appareil ne reçoit plus de consigne de charge depuis le secteur (son solaire et la décharge ne changent pas). Zendure Manager ne recharge presque jamais un SolarFlow 800 sur le secteur : en l'excluant, l'écart de la simulation en charge passe de 1,03 à 0,22 kWh sur une journée réelle
