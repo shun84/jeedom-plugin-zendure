@@ -1,5 +1,9 @@
 # Changelog Zendure
 
+# 0.4.10
+
+- Simulation : plafond de décharge progressif près du seuil bas. Sur les 10 points au-dessus du seuil, la puissance demandée à une batterie monte de son solaire à sa puissance maximale (à 1 point du seuil, elle pouvait recevoir sa puissance maximale). Rejoué sur 8 journées réelles : plus proche de Zendure Manager 6 jours sur 8, écart total de 16,07 à 15,46 kWh
+
 # 0.4.9
 
 - Simulation : option d'équipement « Renvoyer le solaire quand la batterie est pleine », comme l'exportation d'énergie de Zendure Manager. À son niveau maximal, l'appareil reçoit une consigne égale à son solaire (elle était de 0 W, ce qui aurait bridé son solaire en régulation réelle) et les autres batteries absorbent ce surplus

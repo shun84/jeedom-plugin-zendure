@@ -35,6 +35,8 @@ Ces appareils n'ont pas d'API locale : ils publient sur un broker MQTT. Si l'app
 
 Dans la configuration du plugin : choisir le **compteur** (puissance au compteur général, positive à l'achat) et le mode **Simulation**. À chaque nouvelle mesure (au plus toutes les 4 secondes), le plugin calcule la puissance que chaque appareil devrait fournir (+) ou absorber (-) et l'enregistre dans sa commande **Consigne simulée**. Rien n'est envoyé aux appareils : comparer cette consigne avec ce qu'ils font réellement.
 
+Près du seuil bas, une batterie est ménagée : sur les 10 points au-dessus de son seuil, la puissance qu'elle peut fournir monte progressivement de son solaire du moment à sa puissance maximale. Par exemple, à 1 point du seuil, elle ne fournit guère plus que son solaire.
+
 Exclure de la recharge secteur (option de chaque équipement) : l'appareil ne reçoit jamais de consigne de charge depuis le secteur ; son solaire continue de le recharger et il peut toujours décharger vers la maison. À cocher par exemple sur un SolarFlow 800, que Zendure Manager ne recharge presque jamais sur le secteur.
 
 Renvoyer le solaire quand la batterie est pleine (option de chaque équipement) : à son niveau maximal, l'appareil reçoit une consigne égale à son solaire du moment, au lieu de 0 W (ce qui briderait son solaire) ; les autres batteries absorbent ce surplus si elles peuvent encore charger. À cocher sur les mêmes appareils que l'option « exportation d'énergie » de Zendure Manager.

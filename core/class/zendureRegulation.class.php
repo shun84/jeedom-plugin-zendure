@@ -27,6 +27,7 @@ class zendureRegulation {
   const DEADBAND = 10;         // consigne totale considérée comme nulle
   const FLIP_DELAY = 60;       // délai avant de passer de la décharge à la charge
   const METER_TIMEOUT = 300;   // compteur muet au-delà (secondes) : toutes les consignes simulées à 0
+  const DISCHARGE_RAMP = 10;   // points au-dessus du seuil bas sur lesquels le plafond de décharge monte du solaire au maximum
 
   /** Crée ou supprime l'écoute du compteur selon la configuration. */
   public static function syncListener() {
@@ -284,7 +285,14 @@ class zendureRegulation {
       }
       if ($_mode == 'discharge' && $device['level'] > $device['min']) {
         // Poids : niveau au-dessus du seuil bas (en points) ; la batterie la plus pleine travaille d'abord, comme Zendure Manager
-        $eligible[$id] = array('weight' => max(1, $device['level'] - $device['min']), 'cap' => $device['pmax']);
+        // Près du seuil bas, le plafond monte progressivement de son solaire à sa puissance maximale (Zendure Manager ménage une batterie presque vide)
+        $above = $device['level'] - $device['min'];
+        $cap = $device['pmax'];
+        if ($above < self::DISCHARGE_RAMP) {
+          $solar = min($device['pmax'], max(0, $device['solar']));
+          $cap = (int) round($solar + ($device['pmax'] - $solar) * $above / self::DISCHARGE_RAMP);
+        }
+        $eligible[$id] = array('weight' => max(1, $above), 'cap' => $cap);
       } elseif ($_mode == 'discharge' && $device['solar'] > 0 && $device['level'] >= $device['min']) {
         // Au seuil bas : la batterie ne fournit plus rien, seul le solaire du moment peut passer vers la maison.
         // Sous le seuil (prise secours...), l'appareil garde son solaire pour remonter au seuil : rien ne lui est demandé
