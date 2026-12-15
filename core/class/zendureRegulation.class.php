@@ -226,6 +226,20 @@ class zendureRegulation {
     // Batteries pleines qui renvoient leur solaire : cette part est fixe, le reste est réparti normalement
     $exports = self::exports($_devices);
     $devices = $_devices;
+    // Remontée depuis le seuil bas : marquée quand la batterie touche son seuil, levée DISCHARGE_RAMP points plus haut.
+    // Seule une batterie qui remonte a un plafond de décharge progressif ; le soir, elle se vide à pleine puissance jusqu'au seuil
+    $rising = isset($_state['rising']) && is_array($_state['rising']) ? $_state['rising'] : array();
+    foreach ($devices as $id => $device) {
+      if ($device['level'] <= $device['min']) {
+        $rising[$id] = true;
+      } elseif ($device['level'] >= $device['min'] + self::DISCHARGE_RAMP) {
+        $rising[$id] = false;
+      } elseif (!isset($rising[$id])) {
+        $rising[$id] = true;
+      }
+      $devices[$id]['rising'] = $rising[$id];
+    }
+    $_state['rising'] = array_intersect_key($rising, $devices);
     foreach ($exports as $id => $power) {
       $devices[$id]['pmax'] = max(0, $devices[$id]['pmax'] - $power);
     }
@@ -285,10 +299,11 @@ class zendureRegulation {
       }
       if ($_mode == 'discharge' && $device['level'] > $device['min']) {
         // Poids : niveau au-dessus du seuil bas (en points) ; la batterie la plus pleine travaille d'abord, comme Zendure Manager
-        // Près du seuil bas, le plafond monte progressivement de son solaire à sa puissance maximale (Zendure Manager ménage une batterie presque vide)
+        // Batterie qui remonte depuis son seuil bas : le plafond monte progressivement de son solaire à sa puissance maximale,
+        // comme Zendure Manager qui ménage une batterie presque vide le matin (sans indication, la batterie est considérée comme remontant)
         $above = $device['level'] - $device['min'];
         $cap = $device['pmax'];
-        if ($above < self::DISCHARGE_RAMP) {
+        if ($above < self::DISCHARGE_RAMP && (!isset($device['rising']) || $device['rising'])) {
           $solar = min($device['pmax'], max(0, $device['solar']));
           $cap = (int) round($solar + ($device['pmax'] - $solar) * $above / self::DISCHARGE_RAMP);
         }

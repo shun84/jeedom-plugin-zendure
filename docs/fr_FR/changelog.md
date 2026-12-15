@@ -1,5 +1,9 @@
 # Changelog Zendure
 
+# 0.4.11
+
+- Simulation : le plafond de décharge progressif ne s'applique plus qu'à une batterie qui remonte depuis son seuil bas. Le soir, une batterie qui descend vers son seuil se vide de nouveau à pleine puissance, comme avec Zendure Manager (le 15 décembre à 19:30, la 0.4.10 ne demandait que 1 269 W sur 2 336). Rejoué sur 9 journées : écart total 17,45 kWh (0.4.10 : 17,48 ; 0.4.9 : 17,93)
+
 # 0.4.10
 
 - Simulation : plafond de décharge progressif près du seuil bas. Sur les 10 points au-dessus du seuil, la puissance demandée à une batterie monte de son solaire à sa puissance maximale (à 1 point du seuil, elle pouvait recevoir sa puissance maximale). Rejoué sur 8 journées réelles : plus proche de Zendure Manager 6 jours sur 8, écart total de 16,07 à 15,46 kWh
